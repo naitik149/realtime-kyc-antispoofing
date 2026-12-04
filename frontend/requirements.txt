@@ -1,9 +1,15 @@
-streamlit>=1.35.0
-streamlit-webrtc>=0.47.0
-av>=12.0.0
-opencv-python-headless>=4.9.0
-onnxruntime>=1.18.0
-numpy>=1.26.0
-requests>=2.31.0
+# Streamlit Community Cloud runs frontend/app.py from this folder, so include both the UI and API runtime here.
+fastapi>=0.110.0,<1
+uvicorn[standard]>=0.29.0,<1
+pydantic>=2.7.0,<3
+python-multipart>=0.0.9
 python-dotenv>=1.0.1
+requests>=2.31.0
+numpy>=1.26.0,<2
+opencv-contrib-python-headless>=4.9.0,<5
+onnxruntime>=1.18.0,<2
+easyocr>=1.7.1,<2
 pillow>=10.0.0
+streamlit>=1.35.0,<2
+streamlit-webrtc>=0.47.0,<1
+av>=12.0.0,<20
