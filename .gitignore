@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.env.local
+instance/
+*.sqlite3
+# Runtime data contains personal information. Never commit it.
+/data/*
+!/data/.gitkeep
+*.log
+*.db
+.jwt_secret
+# Runtime models are required for a source deployment. They are all below the
+# GitHub file-size limit and must remain paired with their source/license notes.
+!/models/detector_quantized.onnx
+!/models/face_recognition_sface.onnx
+!/models/liveness_model.onnx
+.vscode/
+.idea/

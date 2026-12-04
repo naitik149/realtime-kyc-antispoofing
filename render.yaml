@@ -1,0 +1,52 @@
+# Render Blueprint for a DEMO deployment. Configure every `sync: false` item
+# in Render's encrypted environment-variable UI; never put secrets in Git.
+# A public cloud deployment is not equivalent to the project's local-only,
+# biometric-data-sovereignty architecture. Use it only with demo/test data.
+services:
+  - type: web
+    name: verilocal-kyc-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: /bin/sh -c 'uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT'
+    healthCheckPath: /health
+    disk:
+      name: verilocal-kyc-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: KYC_DEV_OTP_PREVIEW
+        value: "0"
+      - key: KYC_REQUIRE_PHONE_OTP
+        value: "0"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: OLLAMA_URL
+        sync: false
+
+  - type: web
+    name: verilocal-kyc-ui
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: /bin/sh -c 'streamlit run frontend/app.py --server.port $PORT --server.address 0.0.0.0'
+    envVars:
+      - key: KYC_API_HOST
+        fromService:
+          type: web
+          name: verilocal-kyc-api
+          property: host

@@ -1,0 +1,30 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../data:/app/data
+      - ../models:/app/models
+    env_file:
+      - ../.env
+    environment:
+      - OLLAMA_URL=http://host.docker.internal:11434
+
+  ui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: streamlit run frontend/app.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    volumes:
+      - ../data:/app/data
+      - ../models:/app/models
+    environment:
+      - KYC_API_URL=http://api:8000
+    depends_on:
+      - api
