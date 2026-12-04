@@ -235,6 +235,19 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> Dic
 
 
 def _send_email_otp(recipient: str, otp: str) -> bool:
+    brevo_key = os.getenv("BREVO_API_KEY", "").strip()
+    if brevo_key:
+        sender = os.getenv("BREVO_FROM_EMAIL", os.getenv("SMTP_FROM_EMAIL", "")).strip()
+        if not sender:
+            raise RuntimeError("BREVO_FROM_EMAIL must be set to a verified sender address.")
+        resp = requests.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": brevo_key, "accept": "application/json", "content-type": "application/json"},
+            json={"sender": {"name": "VeriLocal KYC", "email": sender}, "to": [{"email": recipient}], "subject": "Your Secure KYC Email Verification Code", "textContent": f"Your KYC verification code is: {otp}\nThis code expires in 10 minutes."},
+            timeout=20,
+        )
+        resp.raise_for_status()
+        return True
     host = os.getenv("SMTP_HOST", "").strip()
     user = os.getenv("SMTP_USERNAME", "").strip()
     password = os.getenv("SMTP_PASSWORD")
@@ -302,10 +315,10 @@ def _dispatch_otps(email: str, phone: str, email_otp: str, phone_otp: str, requi
         if not dev_otp_preview_enabled():
             missing = []
             if not email_sent:
-                missing.append("email (SMTP)")
+                missing.append("email (Brevo API or SMTP)")
             if require_phone and not sms_sent:
                 missing.append("phone (Twilio SMS)")
-            out["note"] = "Verification code could not be delivered to: " + ", ".join(missing) + "." + (" Check SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM_EMAIL in Streamlit Manage app > Settings > Secrets. For Gmail, use smtp.gmail.com:587, your full email address, and a Google App Password; port 465 with SMTP_USE_SSL=1 is also supported." if not email_sent else "")
+            out["note"] = "Verification code could not be delivered to: " + ", ".join(missing) + "." + (" Configure BREVO_API_KEY and BREVO_FROM_EMAIL in Streamlit Manage app > Settings > Secrets, then verify the sender address in Brevo. SMTP remains available as a fallback." if not email_sent else "")
     return out
 
 
