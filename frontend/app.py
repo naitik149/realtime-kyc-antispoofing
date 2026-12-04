@@ -63,6 +63,7 @@ st.markdown(
         padding-top: 1.5rem;
         padding-bottom: 3rem;
     }
+    [data-testid="stWidgetLabel"] p,div[data-testid="stRadio"] label,[role="radiogroup"] label{color:#334155!important;opacity:1!important}div[data-testid="stTextInput"] input,div[data-testid="stNumberInput"] input,div[data-testid="stTextArea"] textarea{background-color:#fff!important;color:#0f172a!important;border-color:#cbd5e1!important}div[data-testid="stTextInput"] input::placeholder,div[data-testid="stTextArea"] textarea::placeholder{color:#64748b!important;opacity:1!important}div.stButton>button{color:#0f172a!important;background-color:#fff!important;border:1px solid #cbd5e1!important}div.stButton>button[data-testid="baseButton-primary"]{color:#fff!important;background:#e64949!important;border-color:#e64949!important}
     @keyframes slideReveal {
         from { opacity: 0; transform: translateX(18px); }
         to { opacity: 1; transform: translateX(0); }
@@ -332,8 +333,8 @@ if step == 0:
     flow = st.radio("", ["Sign in", "Create account"], horizontal=True, label_visibility="collapsed", key="auth_flow")
     if flow == "Sign in":
         with st.form("login_form"):
-            login_email = st.text_input("Email address", key="login_email")
-            login_pw = st.text_input("Password", type="password", key="login_pw")
+            login_email = st.text_input("Email address", placeholder="you@example.com", key="login_email")
+            login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="login_pw")
             submit_login = st.form_submit_button("Sign In", type="primary", use_container_width=True)
         if submit_login:
             res = api_post("/auth/login", json={"email": login_email, "password": login_pw})
@@ -344,11 +345,12 @@ if step == 0:
                 st.rerun()
     else:
         st.caption("Create your account and verify your contact details here. Verification codes are never displayed in this app.")
+        st.caption("OTP delivery requirements: Email codes need SMTP configured. SMS codes need Twilio configured and a phone number with country code (example: +919876543210). Add provider settings in Streamlit Manage app > Settings > Secrets; never enter credentials in this form.")
         with st.form("register_form"):
-            r_name = st.text_input("Full legal name", key="reg_name")
-            r_email = st.text_input("Email address", value=st.session_state["pending_email"], key="reg_email")
-            r_phone = st.text_input("Phone number with country code (required only when SMS OTP is enabled)", key="reg_phone")
-            r_pw = st.text_input("Password (min 8 characters)", type="password", key="reg_pw")
+            r_name = st.text_input("Full legal name", placeholder="Enter your full legal name", key="reg_name")
+            r_email = st.text_input("Email address", placeholder="you@example.com", value=st.session_state["pending_email"], key="reg_email")
+            r_phone = st.text_input("Phone number (include country code; required for SMS OTP)", placeholder="+919876543210", key="reg_phone")
+            r_pw = st.text_input("Password (min 8 characters)", type="password", placeholder="At least 8 characters", key="reg_pw")
             submit_register = st.form_submit_button("Create account & send codes", type="primary", use_container_width=True)
         if submit_register:
             res = api_post("/auth/register", json={"full_name": r_name, "email": r_email, "phone": r_phone, "password": r_pw})
