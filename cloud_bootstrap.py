@@ -27,7 +27,7 @@ def _load_streamlit_secrets():
 @st.cache_resource(show_spinner=False)
 def ensure_embedded_api():
     _load_streamlit_secrets()
-    if os.getenv("KYC_EMBED_API", "0").strip() != "1":
+    if os.getenv("KYC_EMBED_API", "1").strip() != "1":
         return None
     if os.getenv("KYC_API_URL", "").strip():
         return None
