@@ -54,7 +54,32 @@ st.markdown(
     html, body, [class*="css"] {
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     }
-    .stApp {
+        /* Force readable contrast for Streamlit widgets in light and dark browser themes. */
+    .stApp [data-testid="stWidgetLabel"], .stApp [data-testid="stWidgetLabel"] *,
+    .stApp [data-testid="stRadio"] label, .stApp [data-testid="stRadio"] label *,
+    .stApp [role="radiogroup"] label, .stApp [role="radiogroup"] label *,
+    .stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] * {
+        color: #334155 !important; -webkit-text-fill-color: #334155 !important; opacity: 1 !important;
+    }
+    .stApp [data-testid="stTextInput"] input, .stApp [data-testid="stNumberInput"] input,
+    .stApp [data-testid="stTextArea"] textarea {
+        background-color: #FFFFFF !important; color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important; border-color: #94A3B8 !important;
+    }
+    .stApp [data-testid="stTextInput"] input::placeholder,
+    .stApp [data-testid="stNumberInput"] input::placeholder,
+    .stApp [data-testid="stTextArea"] textarea::placeholder {
+        color: #64748B !important; -webkit-text-fill-color: #64748B !important; opacity: 1 !important;
+    }
+    .stApp div.stButton > button {
+        color: #0F172A !important; -webkit-text-fill-color: #0F172A !important;
+        background: #FFFFFF !important; border: 1px solid #94A3B8 !important;
+    }
+    .stApp div.stButton > button[data-testid="baseButton-primary"] {
+        color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
+        background: #E64949 !important; border-color: #E64949 !important;
+    }
+.stApp {
         background-color: #F7F9FC;
         color: #0F172A;
     }
