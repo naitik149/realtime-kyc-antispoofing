@@ -1,4 +1,8 @@
 # Streamlit Community Cloud runs frontend/app.py from this folder, so include both the UI and API runtime here.
+# Force CPU-only PyTorch wheels for Streamlit's CPU host.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0+cpu
+torchvision==0.25.0+cpu
 fastapi>=0.110.0,<1
 uvicorn[standard]>=0.29.0,<1
 pydantic>=2.7.0,<3
