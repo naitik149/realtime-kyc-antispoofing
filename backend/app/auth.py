@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import secrets
-import smtplib
+import smtplib; import ssl
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -235,13 +235,13 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> Dic
 
 
 def _send_email_otp(recipient: str, otp: str) -> bool:
-    host = os.getenv("SMTP_HOST")
-    user = os.getenv("SMTP_USERNAME")
+    host = os.getenv("SMTP_HOST", "").strip()
+    user = os.getenv("SMTP_USERNAME", "").strip()
     password = os.getenv("SMTP_PASSWORD")
     # Providers such as Brevo authenticate with an SMTP login that is not the
     # same as the customer-facing, verified sender address.
     sender = os.getenv("SMTP_FROM_EMAIL", user or "").strip()
-    port = int(os.getenv("SMTP_PORT", "587"))
+    port = int(os.getenv("SMTP_PORT", "587")); use_ssl = os.getenv("SMTP_USE_SSL", "0").strip() == "1" or port == 465
     if not (host and user and password and sender):
         return False
     msg = EmailMessage()
@@ -249,8 +249,8 @@ def _send_email_otp(recipient: str, otp: str) -> bool:
     msg["From"] = sender
     msg["To"] = recipient
     msg.set_content(f"Your KYC verification code is: {otp}\nThis code expires in 10 minutes.")
-    with smtplib.SMTP(host, port, timeout=10) as server:
-        server.starttls()
+    with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if use_ssl else smtplib.SMTP(host, port, timeout=20)) as server:
+        if not use_ssl: server.starttls(context=ssl.create_default_context())
         server.login(user, password)
         server.send_message(msg)
     return True
@@ -305,7 +305,7 @@ def _dispatch_otps(email: str, phone: str, email_otp: str, phone_otp: str, requi
                 missing.append("email (SMTP)")
             if require_phone and not sms_sent:
                 missing.append("phone (Twilio SMS)")
-            out["note"] = "Verification code could not be delivered to: " + ", ".join(missing) + "."
+            out["note"] = "Verification code could not be delivered to: " + ", ".join(missing) + "." + (" Check SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM_EMAIL in Streamlit Manage app > Settings > Secrets. For Gmail, use smtp.gmail.com:587, your full email address, and a Google App Password; port 465 with SMTP_USE_SSL=1 is also supported." if not email_sent else "")
     return out
 
 
