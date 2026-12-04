@@ -35,7 +35,7 @@ def _api_base() -> str:
     return host.rstrip("/")
 
 
-API_BASE = _api_base()
+from cloud_bootstrap import ensure_embedded_api; ensure_embedded_api(); API_BASE = _api_base()
 STEPS = ["1. Sign In & Verify", "2. Live Liveness", "3. ID Document", "4. Identity Audit", "5. Report & Log"]
 DOC_TYPES = ["Auto-detect", "Passport", "Driver's Licence", "Aadhaar Card", "Student ID", "Voter ID", "PAN Card"]
 
