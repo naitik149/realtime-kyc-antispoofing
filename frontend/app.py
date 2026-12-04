@@ -370,7 +370,7 @@ if step == 0:
                 st.rerun()
     else:
         st.caption("Create your account and verify your contact details here. Verification codes are never displayed in this app.")
-        st.caption("OTP delivery requirements: Email codes need SMTP configured. SMS codes need Twilio configured and a phone number with country code (example: +919876543210). Add provider settings in Streamlit Manage app > Settings > Secrets; never enter credentials in this form.")
+        # Delivery setup guidance is shown with the failure message below.
         with st.form("register_form"):
             r_name = st.text_input("Full legal name", placeholder="Enter your full legal name", key="reg_name")
             r_email = st.text_input("Email address", placeholder="you@example.com", value=st.session_state["pending_email"], key="reg_email")
@@ -382,7 +382,7 @@ if step == 0:
             if res:
                 st.session_state["pending_email"] = res["email"]
                 st.session_state["pending_phone_required"] = bool(res.get("phone_required", True))
-                st.success(res["msg"])
+                st.success(res["msg"]) if res.get("email_sent") and (not res.get("phone_required") or res.get("sms_sent")) else st.info("Account saved, but one or more verification codes could not be delivered.")
                 if not res.get("email_sent") or (res.get("phone_required") and not res.get("sms_sent")):
                     st.warning(res.get("note", "Delivery failed. Check the server's SMTP and Twilio configuration, then resend."))
             elif (st.session_state.get("last_api_error") or {}).get("detail") == "An account with this email already exists.":
