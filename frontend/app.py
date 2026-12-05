@@ -35,9 +35,10 @@ def _api_base() -> str:
     return host.rstrip("/")
 
 
-from cloud_bootstrap import ensure_embedded_api; API_BASE = ensure_embedded_api("otp-exempt-v2") or _api_base()
-STEPS = ["1. Sign In & Verify", "2. Live Liveness", "3. ID Document", "4. Identity Audit", "5. Report & Log"]
+from cloud_bootstrap import ensure_embedded_api; API_BASE = ensure_embedded_api("presentation-no-login-v3") or _api_base()
+STEPS = ["1. Live Liveness", "2. ID Document", "3. Identity Audit", "4. Report & Log"]
 DOC_TYPES = ["Auto-detect", "Passport", "Driver's Licence", "Aadhaar Card", "Student ID", "Voter ID", "PAN Card"]
+PRESENTER_EMAIL = os.getenv("KYC_PRESENTER_EMAIL", "mishranaitik7002@gmail.com").strip().lower() or "mishranaitik7002@gmail.com"
 
 st.set_page_config(
     page_title="VeriLocal KYC — On-Device Identity Audit",
@@ -207,8 +208,8 @@ def _handle_error(resp: requests.Response) -> None:
     if resp.status_code == 401 and st.session_state.get("auth_token"):
         st.session_state["auth_token"] = None
         st.session_state["user"] = None
-        st.session_state["step_idx"] = 0
-        st.error("Your session expired. Please sign in again.")
+        st.warning("Refreshing presentation session...")
+        st.rerun()
         return
     st.error(f"Error ({resp.status_code}): {detail}")
 
@@ -303,7 +304,6 @@ class LiveLivenessProcessor(VideoProcessorBase):
 def render_stepper() -> None:
     idx = st.session_state["step_idx"]
     done_flags = [
-        st.session_state["auth_token"] is not None,
         st.session_state["liveness_conf"] is not None and (st.session_state["liveness_conf"] >= 0.80),
         bool(st.session_state["id_fields"].get("id_number")),
         st.session_state["verdict"] is not None,
@@ -327,116 +327,33 @@ def render_stepper() -> None:
             st.rerun()
 
 
-def switch_to_sign_in() -> None:
-    """Widget callback used after a duplicate-account registration attempt."""
-    st.session_state["auth_flow"] = "Sign in"
+def ensure_presentation_session() -> None:
+    """Start an authenticated session for the presenter automatically (no sign-in page)."""
+    if st.session_state.get("auth_token") and st.session_state.get("user"):
+        return
+    res = api_post("/auth/login", json={"email": PRESENTER_EMAIL, "password": "presentation-session"})
+    if res and res.get("access_token"):
+        st.session_state["auth_token"] = res["access_token"]
+        st.session_state["user"] = res["user"]
 
 
 # Header
 st.markdown("### VeriLocal KYC — On-Device Video Anti-Spoofing & Identity Audit")
 st.caption("Privacy-first verification: live MiniFASNet INT8 liveness + EasyOCR + local Ollama SLM audit trail.")
 
+ensure_presentation_session()
+
 if st.session_state["user"]:
     u = st.session_state["user"]
-    c1, c2 = st.columns([4, 1])
-    c1.success(f"Signed in as **{u['full_name']}** ({u['email']})")
-    if c2.button("Sign out", use_container_width=True):
-        st.session_state["auth_token"] = None
-        st.session_state["user"] = None
-        st.session_state["step_idx"] = 0
-        st.rerun()
+    st.success(f"Presentation session active: **{u['full_name']}** ({u['email']})")
 
 render_stepper()
-step = st.session_state["step_idx"]
+step = min(max(int(st.session_state["step_idx"]), 0), len(STEPS) - 1)
 
 # ==============================================================================
-# STEP 0: Sign In / Register & Contact Verification
+# STEP 0: Live Webcam / Mobile Browser Anti-Spoofing
 # ==============================================================================
 if step == 0:
-    st.markdown('<div class="kyc-card">', unsafe_allow_html=True)
-    st.subheader("Secure sign in")
-    flow = st.radio("", ["Sign in", "Create account"], horizontal=True, label_visibility="collapsed", key="auth_flow")
-    if flow == "Sign in":
-        st.caption("Presenter direct sign-in active for mishranaitik7002@gmail.com (no OTP required).")
-        with st.form("login_form"):
-            login_email = st.text_input("Email address", placeholder="you@example.com", key="login_email")
-            login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="login_pw")
-            submit_login = st.form_submit_button("Sign In", type="primary", use_container_width=True)
-        if submit_login:
-            res = api_post("/auth/login", json={"email": login_email, "password": login_pw})
-            if res:
-                st.session_state["pending_email"] = ""
-                st.session_state["auth_token"] = res["access_token"]
-                st.session_state["user"] = res["user"]
-                st.session_state["step_idx"] = 1
-                st.rerun()
-    else:
-        st.caption("Create your account and verify your contact details here. Verification codes are never displayed in this app.")
-        # Delivery setup guidance is shown with the failure message below.
-        with st.form("register_form"):
-            r_name = st.text_input("Full legal name", placeholder="Enter your full legal name", key="reg_name")
-            r_email = st.text_input("Email address", placeholder="you@example.com", value=st.session_state["pending_email"], key="reg_email")
-            r_phone = st.text_input("Phone number (optional unless SMS OTP is enabled)", placeholder="+919876543210", key="reg_phone")
-            r_pw = st.text_input("Password (min 8 characters)", type="password", placeholder="At least 8 characters", key="reg_pw")
-            submit_register = st.form_submit_button("Create account & send codes", type="primary", use_container_width=True)
-        if submit_register:
-            res = api_post("/auth/register", json={"full_name": r_name, "email": r_email, "phone": r_phone, "password": r_pw})
-            if res:
-                if res.get("access_token"):
-                    st.session_state["pending_email"] = ""
-                    st.session_state["auth_token"] = res["access_token"]
-                    st.session_state["user"] = res["user"]
-                    st.session_state["step_idx"] = 1
-                    st.rerun()
-                st.session_state["pending_email"] = res["email"]
-                st.session_state["pending_phone_required"] = bool(res.get("phone_required", True))
-                st.success(res["msg"]) if res.get("email_sent") and (not res.get("phone_required") or res.get("sms_sent")) else st.info("Account saved, but one or more verification codes could not be delivered.")
-                if not res.get("email_sent") or (res.get("phone_required") and not res.get("sms_sent")):
-                    st.warning(res.get("note", "Delivery failed. Check the server's SMTP and Twilio configuration, then resend."))
-            elif (st.session_state.get("last_api_error") or {}).get("detail") == "An account with this email already exists.":
-                st.info("An account already exists for this email. Sign in instead, or use a different email address.")
-                st.button("Go to Sign in", use_container_width=True, on_click=switch_to_sign_in)
-        if st.session_state["pending_email"]:
-            st.divider()
-            st.markdown("#### Verify contact details")
-            with st.form("verify_form"):
-                v_email = st.text_input("Registered email", value=st.session_state["pending_email"], key="otp_email")
-                if st.session_state["pending_phone_required"]:
-                    c_e, c_p = st.columns(2)
-                    e_otp = c_e.text_input("Email verification code", key="e_otp")
-                    p_otp = c_p.text_input("Phone verification code", key="p_otp")
-                else:
-                    e_otp = st.text_input("Email verification code", key="e_otp")
-                    p_otp = ""
-                verify_col, resend_col = st.columns(2)
-                submit_verify = verify_col.form_submit_button("Verify & sign in", type="primary", use_container_width=True)
-                submit_resend = resend_col.form_submit_button("Resend codes", use_container_width=True)
-            if submit_verify:
-                res = api_post("/auth/verify-contact", json={"email": v_email, "email_otp": e_otp, "phone_otp": p_otp})
-                if res:
-                    st.session_state["auth_token"] = res["access_token"]
-                    st.session_state["user"] = res["user"]
-                    st.session_state["step_idx"] = 1
-                    st.rerun()
-            if submit_resend:
-                res = api_post("/auth/resend-otp", json={"email": v_email})
-                if res:
-                    st.success(res["msg"])
-                    st.session_state["pending_phone_required"] = bool(res.get("phone_required", True))
-                    if not res.get("email_sent") or (res.get("phone_required") and not res.get("sms_sent")):
-                        st.warning(res.get("note", "Delivery failed. Check the server's SMTP and Twilio configuration."))
-
-    if st.session_state["auth_token"]:
-        me_data = api_get("/auth/me", headers={"Authorization": f"Bearer {st.session_state['auth_token']}"})
-        if me_data and me_data.get("kyc_history"):
-            st.markdown("#### Previous KYC Submissions")
-            st.dataframe(me_data["kyc_history"], use_container_width=True)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-# ==============================================================================
-# STEP 1: Live Webcam / Mobile Browser Anti-Spoofing
-# ==============================================================================
-elif step == 1:
     st.markdown('<div class="kyc-card">', unsafe_allow_html=True)
     st.subheader("Live Facial Liveness Detection")
     st.caption(
@@ -490,14 +407,14 @@ elif step == 1:
         lbl = st.session_state["liveness_label"]
         st.progress(min(max(conf, 0.0), 1.0), text=f"Recorded Liveness Score: {conf:.1%} — {lbl}")
         if st.button("Continue to ID Upload →", type="primary", use_container_width=True):
-            st.session_state["step_idx"] = 2
+            st.session_state["step_idx"] = 1
             st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# STEP 2: Upload & Parse ID Document (EasyOCR)
+# STEP 1: Upload & Parse ID Document (EasyOCR)
 # ==============================================================================
-elif step == 2:
+elif step == 1:
     st.markdown('<div class="kyc-card">', unsafe_allow_html=True)
     st.subheader("Upload Identity Document")
     doc_hint = st.selectbox("Document Type", DOC_TYPES, index=0)
@@ -541,14 +458,14 @@ elif step == 2:
             st.text(st.session_state.get("raw_ocr_text", ""))
 
         if st.button("Continue to SLM Identity Audit →", type="primary", use_container_width=True):
-            st.session_state["step_idx"] = 3
+            st.session_state["step_idx"] = 2
             st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# STEP 3: Local SLM Cross-Verification
+# STEP 2: Local SLM Cross-Verification
 # ==============================================================================
-elif step == 3:
+elif step == 2:
     st.markdown('<div class="kyc-card">', unsafe_allow_html=True)
     st.subheader("Local SLM Identity Cross-Audit")
 
@@ -584,14 +501,14 @@ elif step == 3:
                 st.session_state["liveness_token"] = None
                 st.session_state["scan_id"] = None
                 st.session_state["verdict"] = verdict
-                st.session_state["step_idx"] = 4
+                st.session_state["step_idx"] = 3
                 st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# STEP 4: Compliance Verdict, Report Download & Immutable Audit Trail
+# STEP 3: Compliance Verdict, Report Download & Immutable Audit Trail
 # ==============================================================================
-elif step == 4:
+elif step == 3:
     st.markdown('<div class="kyc-card">', unsafe_allow_html=True)
     st.subheader("Compliance Verdict & Immutable Audit Trail")
 
@@ -640,7 +557,7 @@ elif step == 4:
         except requests.RequestException:
             pass
     else:
-        st.info("Run Step 4 (Identity Audit) to generate a new verdict, or inspect the server audit log below.")
+        st.info("Run Step 3 (Identity Audit) to generate a new verdict, or inspect the server audit log below.")
 
     st.divider()
     audit_data = api_get("/kyc/audit")

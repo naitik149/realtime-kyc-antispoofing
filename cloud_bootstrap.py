@@ -14,7 +14,7 @@ _SECRET_KEYS = (
     "SMTP_PASSWORD", "SMTP_FROM_EMAIL", "SMTP_USE_SSL", "BREVO_API_KEY", "BREVO_FROM_EMAIL",
     "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "TWILIO_VERIFY_SERVICE_SID",
     "KYC_REQUIRE_PHONE_OTP", "KYC_DEV_OTP_PREVIEW", "KYC_OTP_EXEMPT_EMAILS", "KYC_OTP_EXEMPT_NAME",
-    "KYC_EMBED_API", "KYC_API_URL", "KYC_API_HOST", "OLLAMA_BASE_URL",
+    "KYC_PRESENTER_EMAIL", "KYC_EMBED_API", "KYC_API_URL", "KYC_API_HOST", "OLLAMA_BASE_URL",
 )
 
 
@@ -54,7 +54,7 @@ def _reload_backend_modules() -> None:
 
 
 @st.cache_resource(show_spinner=False)
-def ensure_embedded_api(build_tag: str = "otp-exempt-v2"):
+def ensure_embedded_api(build_tag: str = "presentation-no-login-v3"):
     _ = build_tag
     _load_streamlit_secrets()
     if os.getenv("KYC_EMBED_API", "1").strip() != "1":
