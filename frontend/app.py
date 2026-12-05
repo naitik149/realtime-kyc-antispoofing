@@ -364,6 +364,7 @@ if step == 0:
         if submit_login:
             res = api_post("/auth/login", json={"email": login_email, "password": login_pw})
             if res:
+                st.session_state["pending_email"] = ""
                 st.session_state["auth_token"] = res["access_token"]
                 st.session_state["user"] = res["user"]
                 st.session_state["step_idx"] = 1
@@ -374,12 +375,18 @@ if step == 0:
         with st.form("register_form"):
             r_name = st.text_input("Full legal name", placeholder="Enter your full legal name", key="reg_name")
             r_email = st.text_input("Email address", placeholder="you@example.com", value=st.session_state["pending_email"], key="reg_email")
-            r_phone = st.text_input("Phone number (include country code; required for SMS OTP)", placeholder="+919876543210", key="reg_phone")
+            r_phone = st.text_input("Phone number (optional unless SMS OTP is enabled)", placeholder="+919876543210", key="reg_phone")
             r_pw = st.text_input("Password (min 8 characters)", type="password", placeholder="At least 8 characters", key="reg_pw")
             submit_register = st.form_submit_button("Create account & send codes", type="primary", use_container_width=True)
         if submit_register:
             res = api_post("/auth/register", json={"full_name": r_name, "email": r_email, "phone": r_phone, "password": r_pw})
             if res:
+                if res.get("access_token"):
+                    st.session_state["pending_email"] = ""
+                    st.session_state["auth_token"] = res["access_token"]
+                    st.session_state["user"] = res["user"]
+                    st.session_state["step_idx"] = 1
+                    st.rerun()
                 st.session_state["pending_email"] = res["email"]
                 st.session_state["pending_phone_required"] = bool(res.get("phone_required", True))
                 st.success(res["msg"]) if res.get("email_sent") and (not res.get("phone_required") or res.get("sms_sent")) else st.info("Account saved, but one or more verification codes could not be delivered.")

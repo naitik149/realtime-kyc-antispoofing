@@ -71,6 +71,29 @@ def phone_otp_required() -> bool:
     return os.getenv("KYC_REQUIRE_PHONE_OTP", "1").strip() != "0"
 
 
+_DEFAULT_OTP_EXEMPT_EMAILS = "mishranaitik7002@gmail.com"
+
+
+def otp_exempt_emails() -> set:
+    """Emails allowed to register and sign in with password only (no OTP), e.g. for a live presentation."""
+    raw = os.getenv("KYC_OTP_EXEMPT_EMAILS", _DEFAULT_OTP_EXEMPT_EMAILS)
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def is_otp_exempt(email: str) -> bool:
+    return email.strip().lower() in otp_exempt_emails()
+
+
+def _default_name_for_email(email: str) -> str:
+    override = os.getenv("KYC_OTP_EXEMPT_NAME", "").strip()
+    if override:
+        return override
+    if email == "mishranaitik7002@gmail.com":
+        return "Naitik Kumar Mishra"
+    local = email.split("@", 1)[0].replace(".", " ").replace("_", " ").strip()
+    return local.title() or "Presenter"
+
+
 def admin_emails() -> set:
     return {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
 
@@ -362,12 +385,32 @@ def id_used_by_other_user(id_hash: str, user_email: str) -> bool:
     return row is not None
 
 
+def _auth_payload(user_id: int, email: str, phone: str, full_name: str, msg: Optional[str] = None) -> Dict[str, Any]:
+    """Build a standard bearer-token session payload for a verified user."""
+    payload: Dict[str, Any] = {
+        "access_token": _create_token(int(user_id), email),
+        "token_type": "bearer",
+        "is_verified": True,
+        "user": {
+            "id": int(user_id),
+            "email": email,
+            "phone": phone,
+            "full_name": full_name,
+            "is_verified": True,
+        },
+    }
+    if msg is not None:
+        payload["msg"] = msg
+    return payload
+
+
 @router.post("/register")
 def register_user(req: RegisterRequest):
     init_db()
     email = req.email.strip().lower()
     phone = req.phone.strip().replace(" ", "")
-    require_phone = phone_otp_required()
+    exempt = is_otp_exempt(email)
+    require_phone = False if exempt else phone_otp_required()
     if not _EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
     if require_phone and not _PHONE_RE.match(phone):
@@ -375,10 +418,44 @@ def register_user(req: RegisterRequest):
     if not req.full_name.strip():
         raise HTTPException(status_code=400, detail="Full name is required.")
 
-    email_otp, phone_otp, email_h, phone_h = _new_otp_pair(email)
+    full_name = req.full_name.strip()
     now = int(time.time())
     pw_hash = _hash_password(req.password)
 
+    if exempt:
+        with _get_conn() as conn:
+            existing = conn.execute("SELECT id, is_verified FROM users WHERE email = ?", (email,)).fetchone()
+            if existing and existing["is_verified"]:
+                raise HTTPException(status_code=400, detail="An account with this email already exists.")
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET phone = ?, full_name = ?, password_hash = ?, email_otp = NULL, phone_otp = NULL,
+                        otp_attempts = 0, email_verified = 1, phone_verified = 0, is_verified = 1
+                    WHERE email = ?
+                    """,
+                    (phone, full_name, pw_hash, email),
+                )
+                uid = int(existing["id"])
+            else:
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (email, phone, full_name, password_hash, email_verified, phone_verified,
+                                       is_verified, created_at)
+                    VALUES (?, ?, ?, ?, 1, 0, 1, ?)
+                    """,
+                    (email, phone, full_name, pw_hash, now),
+                )
+                uid = int(cur.lastrowid)
+            conn.commit()
+        return {
+            **_auth_payload(uid, email, phone, full_name, msg="Account created and signed in without OTP."),
+            "email": email,
+            "otp_skipped": True,
+        }
+
+    email_otp, phone_otp, email_h, phone_h = _new_otp_pair(email)
     with _get_conn() as conn:
         existing = conn.execute(
             "SELECT id, is_verified, otp_sent_at FROM users WHERE email = ?", (email,)
@@ -394,7 +471,7 @@ def register_user(req: RegisterRequest):
                        otp_expires_at = ?, otp_attempts = 0, otp_sent_at = ?
                 WHERE email = ?
                 """,
-                (phone, req.full_name.strip(), pw_hash, email_h, phone_h, now + OTP_TTL_SECONDS, now, email),
+                (phone, full_name, pw_hash, email_h, phone_h, now + OTP_TTL_SECONDS, now, email),
             )
         else:
             conn.execute(
@@ -403,7 +480,7 @@ def register_user(req: RegisterRequest):
                                    otp_expires_at, otp_attempts, otp_sent_at, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                 """,
-                (email, phone, req.full_name.strip(), pw_hash, email_h, phone_h, now + OTP_TTL_SECONDS, now, now),
+                (email, phone, full_name, pw_hash, email_h, phone_h, now + OTP_TTL_SECONDS, now, now),
             )
         conn.commit()
 
@@ -452,20 +529,10 @@ def verify_contact(req: VerifyContactRequest):
 
     # The successful possession check is sufficient to start a normal session;
     # making the user type the password a second time only adds friction.
-    token = _create_token(int(user["id"]), email)
-    return {
-        "msg": "Email and phone verified successfully.",
-        "is_verified": True,
-        "access_token": token,
-        "token_type": "bearer",
-        "user": {
-            "id": user["id"],
-            "email": email,
-            "phone": user["phone"],
-            "full_name": user["full_name"],
-            "is_verified": True,
-        },
-    }
+    return _auth_payload(
+        int(user["id"]), email, user["phone"], user["full_name"],
+        msg="Email and phone verified successfully.",
+    )
 
 
 @router.post("/resend-otp")
@@ -501,35 +568,53 @@ def resend_otp(req: ResendOtpRequest):
 def login_user(req: LoginRequest):
     init_db()
     email = req.email.strip().lower()
+    exempt = is_otp_exempt(email)
     now = time.time()
     fails, locked_until = _login_failures.get(email, (0, 0.0))
     if locked_until > now:
         raise HTTPException(status_code=429, detail="Too many failed sign-in attempts. Try again in a few minutes.")
     with _get_conn() as conn:
         user = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if user is None or not _verify_password(req.password, user["password_hash"]):
-        fails += 1
-        _login_failures[email] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILURES else 0.0)
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-    _login_failures.pop(email, None)
-    if not user["is_verified"]:
-        raise HTTPException(
-            status_code=403,
-            detail="Email and phone verification required before signing in.",
-        )
+        if user is None and exempt:
+            if not _EMAIL_RE.match(email):
+                raise HTTPException(status_code=400, detail="Enter a valid email address.")
+            if not req.password:
+                raise HTTPException(status_code=400, detail="Password is required.")
+            full_name = _default_name_for_email(email)
+            cur = conn.execute(
+                """
+                INSERT INTO users (email, phone, full_name, password_hash, email_verified, phone_verified,
+                                   is_verified, created_at)
+                VALUES (?, '', ?, ?, 1, 0, 1, ?)
+                """,
+                (email, full_name, _hash_password(req.password), int(now)),
+            )
+            conn.commit()
+            _login_failures.pop(email, None)
+            return _auth_payload(int(cur.lastrowid), email, "", full_name)
 
-    token = _create_token(user["id"], user["email"])
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user": {
-            "id": user["id"],
-            "email": user["email"],
-            "phone": user["phone"],
-            "full_name": user["full_name"],
-            "is_verified": bool(user["is_verified"]),
-        },
-    }
+        if user is None or not _verify_password(req.password, user["password_hash"]):
+            fails += 1
+            _login_failures[email] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILURES else 0.0)
+            raise HTTPException(status_code=401, detail="Invalid email or password.")
+        _login_failures.pop(email, None)
+        if not user["is_verified"]:
+            if not exempt:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Email and phone verification required before signing in.",
+                )
+            conn.execute(
+                """
+                UPDATE users
+                SET email_verified = 1, is_verified = 1, email_otp = NULL, phone_otp = NULL, otp_attempts = 0
+                WHERE email = ?
+                """,
+                (email,),
+            )
+            conn.commit()
+
+    return _auth_payload(int(user["id"]), user["email"], user["phone"], user["full_name"])
 
 
 @router.get("/me")

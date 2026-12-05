@@ -267,6 +267,43 @@ class KycAppTestSuite(unittest.TestCase):
         for secret in ("QWEPA1111Q", "QWEPA2222Q", "14/08/1998", "jack@example.com"):
             self.assertNotIn(secret, raw_log)                          # no raw ID, full DOB or email on disk
 
+    def test_12_otp_exempt_presenter_signin_and_register(self):
+        # Direct Sign In with presenter email works immediately without prior registration or OTP
+        first_login = self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": "MyDemoPassword"})
+        self.assertEqual(first_login.status_code, 200, first_login.text)
+        j = first_login.json()
+        self.assertTrue(j["access_token"])
+        self.assertTrue(j["user"]["is_verified"])
+        self.assertEqual(j["user"]["full_name"], "Naitik Kumar Mishra")
+
+        # Subsequent Sign In checks the password
+        self.assertEqual(
+            self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": "WrongPassword"}).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": "MyDemoPassword"}).status_code,
+            200,
+        )
+
+        # Registering an exempt email also skips OTP and returns an access token immediately
+        prev = os.environ.get("KYC_OTP_EXEMPT_EMAILS")
+        os.environ["KYC_OTP_EXEMPT_EMAILS"] = "mishranaitik7002@gmail.com,presenter@example.com"
+        try:
+            reg = self.post("/auth/register", json={
+                "email": "presenter@example.com",
+                "full_name": "Presenter Demo",
+                "password": "StrongPassword123",
+            })
+            self.assertEqual(reg.status_code, 200, reg.text)
+            self.assertTrue(reg.json()["otp_skipped"])
+            self.assertTrue(reg.json()["access_token"])
+        finally:
+            if prev is None:
+                os.environ.pop("KYC_OTP_EXEMPT_EMAILS", None)
+            else:
+                os.environ["KYC_OTP_EXEMPT_EMAILS"] = prev
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
