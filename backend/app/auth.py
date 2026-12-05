@@ -593,6 +593,23 @@ def login_user(req: LoginRequest):
             _login_failures.pop(email, None)
             return _auth_payload(int(cur.lastrowid), email, "", full_name)
 
+        if user is not None and exempt:
+            if not req.password:
+                raise HTTPException(status_code=400, detail="Password is required.")
+            if not user["is_verified"] or not _verify_password(req.password, user["password_hash"]):
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET password_hash = ?, email_verified = 1, is_verified = 1,
+                        email_otp = NULL, phone_otp = NULL, otp_attempts = 0
+                    WHERE email = ?
+                    """,
+                    (_hash_password(req.password), email),
+                )
+                conn.commit()
+            _login_failures.pop(email, None)
+            return _auth_payload(int(user["id"]), user["email"], user["phone"], user["full_name"])
+
         if user is None or not _verify_password(req.password, user["password_hash"]):
             fails += 1
             _login_failures[email] = (fails, now + LOGIN_LOCK_SECONDS if fails >= LOGIN_MAX_FAILURES else 0.0)

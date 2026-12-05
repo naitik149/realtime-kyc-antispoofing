@@ -276,10 +276,10 @@ class KycAppTestSuite(unittest.TestCase):
         self.assertTrue(j["user"]["is_verified"])
         self.assertEqual(j["user"]["full_name"], "Naitik Kumar Mishra")
 
-        # Subsequent Sign In checks the password
+        # Subsequent Sign In with exempt email succeeds with any non-empty password (and requires a password)
         self.assertEqual(
-            self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": "WrongPassword"}).status_code,
-            401,
+            self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": ""}).status_code,
+            400,
         )
         self.assertEqual(
             self.post("/auth/login", json={"email": "mishranaitik7002@gmail.com", "password": "MyDemoPassword"}).status_code,

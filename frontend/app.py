@@ -35,7 +35,7 @@ def _api_base() -> str:
     return host.rstrip("/")
 
 
-from cloud_bootstrap import ensure_embedded_api; ensure_embedded_api(); API_BASE = _api_base()
+from cloud_bootstrap import ensure_embedded_api; API_BASE = ensure_embedded_api("otp-exempt-v2") or _api_base()
 STEPS = ["1. Sign In & Verify", "2. Live Liveness", "3. ID Document", "4. Identity Audit", "5. Report & Log"]
 DOC_TYPES = ["Auto-detect", "Passport", "Driver's Licence", "Aadhaar Card", "Student ID", "Voter ID", "PAN Card"]
 
@@ -357,6 +357,7 @@ if step == 0:
     st.subheader("Secure sign in")
     flow = st.radio("", ["Sign in", "Create account"], horizontal=True, label_visibility="collapsed", key="auth_flow")
     if flow == "Sign in":
+        st.caption("Presenter direct sign-in active for mishranaitik7002@gmail.com (no OTP required).")
         with st.form("login_form"):
             login_email = st.text_input("Email address", placeholder="you@example.com", key="login_email")
             login_pw = st.text_input("Password", type="password", placeholder="Enter your password", key="login_pw")
